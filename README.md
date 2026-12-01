@@ -34,7 +34,7 @@
 </p>
 
 <p align="center">
-  <img src="./profile/cards/09-achievements.svg" width="100%" alt="GitHub achievements">
+  <img src="./profile/cards/09-achievements.svg" width="100%" alt="LinkedIn licenses and certifications">
 </p>
 
 <p align="center">

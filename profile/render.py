@@ -43,7 +43,15 @@ PROJECT_URLS = [
     "https://github.com/Gen1Ai/Ai-agent-for-project-management",
 ]
 LINKEDIN = "https://www.linkedin.com/in/m-huzyefah-ali/"
-EMAIL = ""
+EMAIL = "h4huzy@gmail.com"
+CERTIFICATIONS = [
+    {"name": "Agentic AI Certified Foundation Associate", "issuer": "Oracle"},
+    {"name": "Deloitte Australia - Data Analytics Job Simulation", "issuer": "Deloitte"},
+    {"name": "Introduction to Transact-SQL", "issuer": "Microsoft"},
+    {"name": "AI Foundations", "issuer": "OpenAI"},
+    {"name": "Introduction to Generative AI and Agents", "issuer": "Microsoft"},
+    {"name": "Claude Academy: AI Fluency - Framework and Foundations", "issuer": "Anthropic"},
+]
 PLATFORM_URLS = {
     "GitHub": f"https://github.com/{USERNAME}",
     "LinkedIn": LINKEDIN,
@@ -978,69 +986,42 @@ def render_trophies(data: dict, static: bool) -> str:
     return card_shell(1280, 445, "".join(parts))
 
 
-def scrape_achievements() -> list[dict[str, int | str]]:
-    try:
-        page = fetch(f"https://github.com/{USERNAME}?tab=achievements").decode("utf-8", "ignore")
-        badge_names = (
-            "Pull Shark", "YOLO", "Quickdraw", "Pair Extraordinaire",
-            "Galaxy Brain", "Starstruck", "Arctic Code Vault Contributor",
-            "Mars 2020 Contributor", "Public Sponsor",
-        )
-        found = []
-        pattern = re.compile(r'(?:aria-label|alt)="([^"]+)"', re.IGNORECASE)
-        for match in pattern.finditer(page):
-            value = re.sub(r"\s+", " ", html.unescape(match.group(1))).strip()
-            name = next((badge for badge in badge_names if badge.lower() in value.lower()), None)
-            if not name or any(item["name"] == name for item in found):
-                continue
-            parent_start = page.rfind("<div", 0, match.start())
-            parent_end = page.find("</div>", match.end())
-            context = page[parent_start:parent_end + 6 if parent_end >= 0 else match.end() + 400]
-            tier_match = re.search(
-                r'(?i)(?:tier[- ]?([2-9])|x([2-9])|([2-9])x|data-tier=["\']([2-9]))',
-                context,
-            )
-            tier = int(next(group for group in tier_match.groups() if group)) if tier_match else 1
-            found.append({"name": name, "tier": tier})
-        return found[:12]
-    except Exception as exc:
-        print(f"Achievement page unavailable; showing labelled examples ({exc})")
-        return []
 
 
-def render_achievements(labels: list[str | dict[str, int | str]], data: dict, static: bool) -> str:
-    sample_badges = not labels
-    if not labels:
-        labels = [
-            {"name": "Pull Shark", "tier": 3}, {"name": "YOLO", "tier": 2},
-            {"name": "Quickdraw", "tier": 1}, {"name": "Pair Extraordinaire", "tier": 2},
-            {"name": "Galaxy Brain", "tier": 1}, {"name": "Starstruck", "tier": 1},
-        ]
-    glyphs = ["M24 7 12 2 3 8v9l9 5 10-6Z", "M12 2 4 6v8l8 6 8-6V6Z",
-              "M4 20 12 3l8 17-8-4Z", "M4 5h16v13H4Zm4 4 3 3 5-5",
-              "M12 3v18M3 12h18M5.5 5.5l13 13m0-13-13 13", "M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3Z"]
-    parts = [text(40, 54, "09  /  ACHIEVEMENTS", 12, BLUSH, 400, "Fragment"),
-             text(40, 94, "Little badges. Long nights.", 30, INK, 800)]
-    for index, badge in enumerate(labels[:6]):
-        label = badge["name"] if isinstance(badge, dict) else badge
+
+def render_achievements(certifications: list[dict[str, str]], data: dict, static: bool) -> str:
+    glyphs = [
+        "M8 3v5m8-5v5M6 8h12v12H6Zm3 4h6m-6 3h6",
+        "M12 3 4 7v10l8 4 8-4V7Zm-8 4 8 4 8-4M12 11v10",
+        "M12 3v18M3 12h18M5 5l14 14M19 5 5 19",
+        "M12 3 15 9l7 3-7 3-3 7-3-7-7-3 7-3Z",
+        "M5 5h14v14H5Zm3 4h8m-8 4h5",
+        "M12 3 21 8v8l-9 5-9-5V8Z",
+    ]
+    parts = [text(40, 54, "09  /  LICENSES & CERTIFICATIONS", 12, BLUSH, 400, "Fragment"),
+             text(40, 94, "Proof of the work. Always learning.", 30, INK, 800)]
+    for index, certificate in enumerate(certifications[:6]):
         col, row = index % 3, index // 3
         x, y = 74 + col * 395, 162 + row * 150
         color = COLORS[index % len(COLORS)]
-        points = " ".join(f"{x + 60 + math.cos(math.radians(i*60-30))*48:.1f},{y + 3 + math.sin(math.radians(i*60-30))*48:.1f}" for i in range(6))
-        parts.append(f'<g class="achievement-{index}"><polygon points="{points}" fill="#1B1D20" stroke="{color}" stroke-width="2"/>')
+        points = " ".join(
+            f"{x + 60 + math.cos(math.radians(i*60-30))*48:.1f},"
+            f"{y + 3 + math.sin(math.radians(i*60-30))*48:.1f}" for i in range(6)
+        )
+        name = fit_text(certificate["name"], 238, 15, 700)
+        parts.append(f'<a href="{esc(LINKEDIN)}" target="_blank"><g class="achievement-{index}">')
+        parts.append(f'<title>{esc(certificate["name"])} — {esc(certificate["issuer"])}</title>')
+        parts.append(f'<polygon points="{points}" fill="#1B1D20" stroke="{color}" stroke-width="2"/>')
         parts.append(f'<path d="{glyphs[index]}" transform="translate({x+43} {y-15}) scale(1.45)" fill="none" stroke="{color}" stroke-width="1.8" stroke-linejoin="round"/>')
-        parts.append(text(x+124, y-4, label[:25], 18, INK, 700))
-        parts.append(text(x+124, y+22, "GitHub achievement", 11, MUTED, 400, "Fragment"))
-        tier = f'x{badge["tier"]}' if isinstance(badge, dict) and badge.get("tier", 1) > 1 else ""
-        if tier:
-            parts.append(rect(x+124, y+38, 42, 23, color, 11))
-            parts.append(text(x+145, y+54, tier, 12, BG, 700, "Fragment", 'text-anchor="middle"'))
-        parts.append("</g>")
+        parts.append(text(x+124, y-4, name, 15, INK, 700))
+        parts.append(text(x+124, y+22, certificate["issuer"], 11, MUTED, 400, "Fragment"))
+        parts.append(rect(x+124, y+38, 78, 23, color, 11))
+        parts.append(text(x+163, y+54, "CERTIFIED", 9, BG, 700, "Fragment", 'text-anchor="middle"'))
+        parts.append("</g></a>")
         if not static:
             parts.append(f'<style>.achievement-{index}{{transform-origin:{x+60}px {y+3}px;animation:achievement-turn {6+index}s ease-in-out infinite}}</style>')
             parts.append('<style>@keyframes achievement-turn{0%,100%{transform:rotateY(0)}50%{transform:rotateY(180deg)}}</style>')
-    if data["sample"] or sample_badges:
-        parts.append(text(1080, 54, "EXAMPLE BADGES", 10, BUTTER, 400, "Fragment"))
+    parts.append(text(1095, 54, "LINKEDIN", 10, BLUSH, 400, "Fragment"))
     return card_shell(1280, 420, "".join(parts))
 
 
@@ -1219,7 +1200,6 @@ def main() -> None:
         download_font(url)
         font_sources[key] = str(cache_path)
         FONT_METRICS[key] = TTFont(str(cache_path))
-    achievements = scrape_achievements()
     views_badge = get_views_badge()
     cards = [
         ("01-header.svg", 1280, 490, render_header(data, icons, (avatar_uri, avatar_image), views_badge, STATIC)),
@@ -1231,7 +1211,7 @@ def main() -> None:
         ("06-contribution-tetris.svg", 1280, 310, render_tetris(data, STATIC)),
         ("07-activity.svg", 1280, 370, render_activity(data, STATIC)),
         ("08-trophies.svg", 1280, 445, render_trophies(data, STATIC)),
-        ("09-achievements.svg", 1280, 420, render_achievements(achievements, data, STATIC)),
+        ("09-achievements.svg", 1280, 420, render_achievements(CERTIFICATIONS, data, STATIC)),
         ("10-competitive-programming.svg", 1280, 390, render_competitive(data, icons, STATIC)),
     ]
     for index, project in enumerate(project_data(data), start=1):
