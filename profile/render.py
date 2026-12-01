@@ -1073,7 +1073,7 @@ def render_competitive(data: dict, icons: dict, static: bool) -> str:
     return card_shell(1280, 390, "".join(parts))
 
 
-def render_projects(data: dict, icons: dict, static: bool) -> str:
+def project_data(data: dict) -> list[dict]:
     colors = [TANGERINE, BLUSH, SAGE, BUTTER]
     projects = []
     fallback_descriptions = [
@@ -1096,41 +1096,39 @@ def render_projects(data: dict, icons: dict, static: bool) -> str:
             "topics": [node["topic"]["name"] for node in (repo or {}).get("repositoryTopics", {}).get("nodes", [])],
             "private": (repo or {}).get("isPrivate", False),
         })
-    parts = [text(38, 52, "11  /  SELECTED PROJECTS", 12, SAGE, 400, "Fragment"),
-             text(38, 91, "Things I've been making.", 30, INK, 800)]
-    if data["sample"] or any(project["description_sample"] for project in projects):
-        parts.append(text(1000, 52, "SAMPLE / INFERRED", 10, BUTTER, 400, "Fragment"))
-    for index, project in enumerate(projects):
-        x, y = 38 + (index % 2) * 615, 120 + (index // 2) * 152
-        color = colors[index]
-        parts.append(f'<a href="{esc(project["url"])}" target="_blank">{rect(x, y, 594, 132, color, 15)}')
-        parts.append(text(x+20, y+38, project["name"][:31], 21, BG, 800))
-        parts.append(rect(x+485, y+16, 86, 22, "#0F1012", 11, attrs='opacity=".13"'))
-        parts.append(text(x+528, y+31, "PRIVATE" if project["private"] else "PUBLIC", 9, BG, 400, "Fragment", 'text-anchor="middle"'))
-        description = fit_text(project["description"], 550, 13)
-        parts.append(text(x+20, y+66, description, 13, BG, 500))
-        parts.append(rect(x+20, y+88, max(66, len(project["language"])*7+20), 24, "#0F1012", 12, attrs='opacity=".13"'))
-        parts.append(text(x+30, y+105, project["language"], 10, BG, 700, "Fragment"))
-        topic_icons = {
-            "python": "python", "llm": "openai", "ai": "openai",
-            "automation": "n8n", "jupyter-notebook": "jupyter",
-            "notebook": "jupyter", "langchain": "langchain", "n8n": "n8n",
-            "generative-ai": "openai", "agent": "langchain",
-        }
-        topics = project["topics"][:3]
-        slugs = [topic_icons.get(topic.lower(), topic.lower().replace(" ", "").replace("-", ""))
-                 for topic in topics]
-        slugs = [slug for slug in slugs if slug in icons]
-        if not slugs:
-            slugs = [["python", "openai", "n8n"], ["python", "n8n"],
-                     ["python", "jupyter"], ["python", "langchain"]][index]
-        for topic_index, slug in enumerate(slugs[:3]):
-            if slug in icons:
-                parts.append(icon(slug, x+390+topic_index*28, y+86, 22, icons, BG, .78))
-        if project["description_sample"]:
-            parts.append(text(x+390, y+122, "INFERRED DETAILS", 8, BG, 400, "Fragment"))
-        parts.append("</a>")
-    return card_shell(1280, 440, "".join(parts))
+    return projects
+
+
+def render_project_card(project: dict, index: int, icons: dict) -> str:
+    colors = [TANGERINE, BLUSH, SAGE, BUTTER]
+    x, y = 18, 18
+    parts = [rect(x, y, 594, 132, colors[index], 15)]
+    parts.append(text(x+20, y+38, project["name"][:31], 21, BG, 800))
+    parts.append(rect(x+485, y+16, 86, 22, "#0F1012", 11, attrs='opacity=".13"'))
+    parts.append(text(x+528, y+31, "PRIVATE" if project["private"] else "PUBLIC", 9, BG, 400, "Fragment", 'text-anchor="middle"'))
+    description = fit_text(project["description"], 550, 13)
+    parts.append(text(x+20, y+66, description, 13, BG, 500))
+    parts.append(rect(x+20, y+88, max(66, len(project["language"])*7+20), 24, "#0F1012", 12, attrs='opacity=".13"'))
+    parts.append(text(x+30, y+105, project["language"], 10, BG, 700, "Fragment"))
+    topic_icons = {
+        "python": "python", "llm": "openai", "ai": "openai",
+        "automation": "n8n", "jupyter-notebook": "jupyter",
+        "notebook": "jupyter", "langchain": "langchain", "n8n": "n8n",
+        "generative-ai": "openai", "agent": "langchain",
+    }
+    topics = project["topics"][:3]
+    slugs = [topic_icons.get(topic.lower(), topic.lower().replace(" ", "").replace("-", ""))
+             for topic in topics]
+    slugs = [slug for slug in slugs if slug in icons]
+    if not slugs:
+        slugs = [["python", "openai", "n8n"], ["python", "n8n"],
+                 ["python", "jupyter"], ["python", "langchain"]][index]
+    for topic_index, slug in enumerate(slugs[:3]):
+        if slug in icons:
+            parts.append(icon(slug, x+390+topic_index*28, y+86, 22, icons, BG, .78))
+    if project["description_sample"]:
+        parts.append(text(x+390, y+122, "INFERRED DETAILS", 8, BG, 400, "Fragment"))
+    return card_shell(630, 168, "".join(parts))
 
 
 def render_link_button(label: str, slug: str, url: str, index: int,
@@ -1235,8 +1233,10 @@ def main() -> None:
         ("08-trophies.svg", 1280, 445, render_trophies(data, STATIC)),
         ("09-achievements.svg", 1280, 420, render_achievements(achievements, data, STATIC)),
         ("10-competitive-programming.svg", 1280, 390, render_competitive(data, icons, STATIC)),
-        ("11-projects.svg", 1280, 440, render_projects(data, icons, STATIC)),
     ]
+    for index, project in enumerate(project_data(data), start=1):
+        cards.append((f"11-project-{index}.svg", 630, 168,
+                      render_project_card(project, index-1, icons)))
     link_cards = [
         ("GitHub", "github", PLATFORM_URLS["GitHub"]),
         ("LinkedIn", "linkedin", LINKEDIN),
@@ -1253,6 +1253,9 @@ def main() -> None:
     obsolete_card = CARDS / "12-links.svg"
     if obsolete_card.exists():
         obsolete_card.unlink()
+    obsolete_projects = CARDS / "11-projects.svg"
+    if obsolete_projects.exists():
+        obsolete_projects.unlink()
     for filename, width, height, svg in cards:
         path = CARDS / filename
         svg = build_font_faces(svg, font_sources)
