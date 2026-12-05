@@ -28,7 +28,6 @@ ICONS_FILE = PROFILE / "icons.json"
 USERNAME = "Gen1Ai"
 DISPLAY_NAME = "M HUZYEFAH ALI"
 ROLES = ["AI Engineer", "BSAI Student", "LLM Agent Builder", "Automation Engineer"]
-LOCATION = "Islamabad, Pakistan"
 COLLEGE = "SZABIST University"
 LEARNING = "Agentic workflows / LLM systems (inferred)"
 SKILLS = [
@@ -43,6 +42,7 @@ PROJECT_URLS = [
     "https://github.com/Gen1Ai/Ai-agent-for-project-management",
 ]
 LINKEDIN = "https://www.linkedin.com/in/m-huzyefah-ali/"
+LINKEDIN_CERTIFICATIONS = "https://www.linkedin.com/in/m-huzyefah-ali/details/certifications/"
 EMAIL = "h4huzy@gmail.com"
 CERTIFICATIONS = [
     {"name": "Agentic AI Certified Foundation Associate", "issuer": "Oracle"},
@@ -56,10 +56,16 @@ PLATFORM_URLS = {
     "GitHub": f"https://github.com/{USERNAME}",
     "LinkedIn": LINKEDIN,
     "Email": "",
-    "LeetCode": "https://leetcode.com/",
-    "CodeChef": "https://www.codechef.com/",
-    "GeeksforGeeks": "https://www.geeksforgeeks.org/",
-    "HackerRank": "https://www.hackerrank.com/",
+    "LeetCode": "https://leetcode.com/u/gen1ai/",
+    "CodeChef": "https://www.codechef.com/users/gen1ai",
+    "GeeksforGeeks": "https://www.geeksforgeeks.org/user/user_rtxyqji826z/",
+    "HackerRank": "https://www.hackerrank.com/profile/gen1ai",
+}
+COMPETITIVE_HANDLES = {
+    "LeetCode": "gen1ai",
+    "CodeChef": "gen1ai",
+    "GeeksforGeeks": "user_rtxyqji826z",
+    "HackerRank": "gen1ai",
 }
 
 BG = "#0F1012"
@@ -119,7 +125,7 @@ def load_profile_data() -> dict:
     query = """
     query($login: String!) {
       user(login: $login) {
-        login name avatarUrl createdAt location
+        login name avatarUrl createdAt
         followers { totalCount }
         repositories( first: 100, ownerAffiliations: OWNER, isFork: false,
                       orderBy: {field: UPDATED_AT, direction: DESC}) {
@@ -156,13 +162,15 @@ def load_profile_data() -> dict:
             method="POST",
         )
         result = json.loads(urllib.request.urlopen(request, timeout=25).read())
-    except Exception as exc:
-        print(f"GitHub GraphQL unavailable; rendering labelled sample data ({exc})")
-        return sample_data()
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            f"GitHub GraphQL unavailable; refusing to render fake profile statistics ({exc})"
+        ) from exc
+    if result.get("errors"):
+        raise RuntimeError(f"GitHub GraphQL returned errors: {result['errors']}")
     user = result.get("data", {}).get("user")
     if not user:
-        print("GitHub GraphQL returned no profile; rendering labelled sample data")
-        return sample_data()
+        raise ValueError(f"GitHub profile {USERNAME!r} was not found")
 
     nodes = user["repositories"]["nodes"]
     target_names = {urllib.parse.urlparse(url).path.rstrip("/").split("/")[-1].lower() for url in PROJECT_URLS}
@@ -198,7 +206,7 @@ def load_profile_data() -> dict:
     created_date = dt.date.fromisoformat(user["createdAt"][:10])
     age = max(0, now.year - created_date.year - ((now.month, now.day) < (created_date.month, created_date.day)))
     return {
-        "sample": False, "login": user["login"], "name": user.get("name") or DISPLAY_NAME,
+        "login": user["login"], "name": user.get("name") or DISPLAY_NAME,
         "avatar": user.get("avatarUrl", ""), "created": user["createdAt"][:10],
         "age_years": age, "followers": user["followers"]["totalCount"],
         "repos": user["repositories"]["totalCount"],
@@ -214,35 +222,124 @@ def load_profile_data() -> dict:
         "projects": projects, "readme_summaries": readme_summaries, "weeks": weeks[-52:],
     }
 
-
-def sample_data() -> dict:
-    today = dt.date.today()
-    this_sunday = today - dt.timedelta(days=(today.weekday() + 1) % 7)
-    start = this_sunday - dt.timedelta(weeks=52)
-    calendar_dates = [(start + dt.timedelta(days=index)).isoformat() for index in range(371)]
-    calendar = []
-    for index, value in enumerate(calendar_dates):
-        day = dt.date.fromisoformat(value)
-        count = (index * 7) % 13 + 1 if (index * 17 + 5) % 11 in (0, 1, 2, 3) else 0
-        calendar.append(count if day <= today else 0)
-    sample_indexes = {day: index for index, day in enumerate(calendar_dates)}
+def unavailable_competitive_stats(platform: str, reason: Exception) -> dict:
+    print(f"{platform} stats unavailable; showing a clear unavailable state ({reason})")
     return {
-        "sample": True, "login": USERNAME, "name": DISPLAY_NAME, "avatar": "",
-        "created": "2022-01-01",         "age_years": 4, "followers": 128, "repos": 24,
-        "stars": 86, "contributed_to": 9, "contributions": sum(calendar),
-        "commits": 740, "prs": 46, "issues": 21, "year_prs": 24,
-        "year_issues": 12, "calendar": calendar, "calendar_dates": calendar_dates,
-        "recent": [calendar[sample_indexes[day]] if day in sample_indexes else 0
-                   for day in ((today-dt.timedelta(days=offset)).isoformat()
-                               for offset in range(59, -1, -1))],
-        "languages": [
-            {"name": "Python", "bytes": 84000, "color": "#3572A5", "percent": 51.0},
-            {"name": "JavaScript", "bytes": 38000, "color": "#F1E05A", "percent": 23.0},
-            {"name": "Jupyter Notebook", "bytes": 21000, "color": "#DA5B0B", "percent": 13.0},
-            {"name": "HTML", "bytes": 12000, "color": "#E34C26", "percent": 7.0},
-            {"name": "CSS", "bytes": 9000, "color": "#663399", "percent": 6.0},
-        ],
-        "projects": [], "readme_summaries": {}, "weeks": [],
+        "handle": COMPETITIVE_HANDLES[platform],
+        "primary": "Stats unavailable",
+        "secondary": "Could not load public profile",
+    }
+
+
+def fetch_leetcode_stats() -> dict:
+    query = """
+    query getCompetitiveStats($username: String!) {
+      matchedUser(username: $username) {
+        submitStats { acSubmissionNum { difficulty count } }
+      }
+      userContestRanking(username: $username) { rating }
+    }
+    """
+    request = urllib.request.Request(
+        "https://leetcode.com/graphql",
+        data=json.dumps({
+            "query": query,
+            "variables": {"username": COMPETITIVE_HANDLES["LeetCode"]},
+        }).encode(),
+        headers={
+            "User-Agent": "Gen1Ai-profile-cards",
+            "Content-Type": "application/json",
+            "Referer": "https://leetcode.com/",
+        },
+        method="POST",
+    )
+    result = json.loads(urllib.request.urlopen(request, timeout=25).read())
+    matched_user = result.get("data", {}).get("matchedUser")
+    if not matched_user:
+        raise ValueError("LeetCode profile was not found")
+    accepted = matched_user["submitStats"]["acSubmissionNum"]
+    solved = next(item["count"] for item in accepted if item["difficulty"] == "All")
+    contest = result.get("data", {}).get("userContestRanking")
+    detail = f"Contest rating {round(contest['rating']):,}" if contest else "Not contest-rated"
+    return {
+        "handle": COMPETITIVE_HANDLES["LeetCode"],
+        "primary": f"{solved:,} solved",
+        "secondary": detail,
+    }
+
+
+def fetch_codechef_stats() -> dict:
+    page = fetch(PLATFORM_URLS["CodeChef"]).decode("utf-8", errors="replace")
+    solved_match = re.search(r"Total Problems Solved:\s*(\d[\d,]*)", page)
+    rating_match = re.search(r'class="rating-number"[^>]*>\s*([\d,]+)', page)
+    contest_match = re.search(r"Contests\s*\((\d+)\)", page)
+    solved = int(solved_match.group(1).replace(",", "")) if solved_match else None
+    rating = int(rating_match.group(1).replace(",", "")) if rating_match else None
+    contests = int(contest_match.group(1)) if contest_match else None
+    if solved is not None:
+        primary = f"{solved:,} solved"
+        detail = f"Rating {rating:,}" if rating is not None else "No contest rating"
+    elif rating is not None:
+        primary = f"{rating:,} rating"
+        detail = f"{contests:,} rated contests" if contests is not None else "Contest rating"
+    elif contests == 0:
+        primary, detail = "Not rated", "0 rated contests"
+    else:
+        primary, detail = "Stats unavailable", "Could not read public profile"
+    return {
+        "handle": COMPETITIVE_HANDLES["CodeChef"],
+        "primary": primary,
+        "secondary": detail,
+    }
+
+
+def fetch_geeksforgeeks_stats() -> dict:
+    page = fetch(PLATFORM_URLS["GeeksforGeeks"]).decode("utf-8", errors="replace")
+    solved_match = re.search(r'(?<![A-Za-z0-9_])total_problems_solved\\?"\s*:\s*(\d+)', page)
+    score_match = re.search(r'(?<![A-Za-z0-9_])score\\?"\s*:\s*(\d+)', page)
+    if not solved_match or not score_match:
+        raise ValueError("GeeksforGeeks profile stats were not present")
+    return {
+        "handle": COMPETITIVE_HANDLES["GeeksforGeeks"],
+        "primary": f"{int(solved_match.group(1)):,} solved",
+        "secondary": f"Score {int(score_match.group(1)):,}",
+    }
+
+
+def fetch_hackerrank_stats() -> dict:
+    url = f"https://www.hackerrank.com/rest/hackers/{COMPETITIVE_HANDLES['HackerRank']}/scores_elo"
+    result = json.loads(fetch(url).decode("utf-8"))
+    if not isinstance(result, list):
+        raise ValueError("HackerRank returned an unexpected stats response")
+    practice_score = sum(
+        float(track["practice"]["score"])
+        for track in result
+        if isinstance(track, dict) and isinstance(track.get("practice"), dict)
+    )
+    return {
+        "handle": COMPETITIVE_HANDLES["HackerRank"],
+        "primary": f"{practice_score:,.0f} practice points",
+        "secondary": "Across public practice tracks",
+    }
+
+
+def load_competitive_stats() -> dict:
+    loaders = {
+        "LeetCode": fetch_leetcode_stats,
+        "CodeChef": fetch_codechef_stats,
+        "GeeksforGeeks": fetch_geeksforgeeks_stats,
+        "HackerRank": fetch_hackerrank_stats,
+    }
+    platforms = {}
+    for platform, loader in loaders.items():
+        try:
+            platforms[platform] = loader()
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError,
+                KeyError, StopIteration, TypeError, ValueError) as exc:
+            platforms[platform] = unavailable_competitive_stats(platform, exc)
+    return {
+        "platforms": platforms,
+        "updated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
     }
 
 
@@ -550,7 +647,7 @@ def get_views_badge() -> str:
         with urllib.request.urlopen(request, timeout=20) as response:
             mime = response.headers.get_content_type()
             return f"data:{mime};base64," + base64.b64encode(response.read()).decode("ascii")
-    except Exception as exc:
+    except (urllib.error.URLError, TimeoutError) as exc:
         print(f"Profile-views badge unavailable; using a labelled badge ({exc})")
         return ""
 
@@ -566,12 +663,10 @@ def render_header(data: dict, icons: dict, avatar: tuple[str, Image.Image],
         content.append(text(355, 210, static_role, 19, TANGERINE, 700, "Fragment"))
         role_width = measured_width(static_role, 19, 400, "Fragment")
         content.append(rect(355+role_width+5, 192, 8, 22, TANGERINE, 2))
-    content.append('<path d="M362 234c-5 0-8 4-8 8 0 6 8 13 8 13s8-7 8-13c0-4-3-8-8-8Zm0 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" fill="none" stroke="#A29C94" stroke-width="1.5"/>')
-    content.append('<path d="m354 272 8-5 8 5-8 5Zm3 3v6h10v-6m-7 0v6" fill="none" stroke="#A29C94" stroke-width="1.5" stroke-linejoin="round"/>')
-    content.append('<path d="M355 303h14v11h-14Zm3 3h8m-8 3h6" fill="none" stroke="#A29C94" stroke-width="1.5"/>')
-    content.append(text(382, 248, f"LOCATION  /  {LOCATION}", 17, MUTED))
-    content.append(text(382, 280, f"COLLEGE  /  {COLLEGE}", 17, MUTED))
-    content.append(text(382, 312, f"LEARNING  /  {LEARNING}", 17, MUTED))
+    content.append('<path d="m354 240 8-5 8 5-8 5Zm3 3v6h10v-6m-7 0v6" fill="none" stroke="#A29C94" stroke-width="1.5" stroke-linejoin="round"/>')
+    content.append('<path d="M355 271h14v11h-14Zm3 3h8m-8 3h6" fill="none" stroke="#A29C94" stroke-width="1.5"/>')
+    content.append(text(382, 248, f"COLLEGE  /  {COLLEGE}", 17, MUTED))
+    content.append(text(382, 280, f"LEARNING  /  {LEARNING}", 17, MUTED))
     metrics = [("FOLLOWERS", data["followers"], SAGE), ("STARS", data["stars"], BUTTER),
                ("REPOSITORIES", data["repos"], BLUSH), ("YEARLY CONTRIBUTIONS", data["contributions"], TANGERINE)]
     for index, (label, value, color) in enumerate(metrics):
@@ -583,7 +678,7 @@ def render_header(data: dict, icons: dict, avatar: tuple[str, Image.Image],
         content.append(f'<a href="https://github.com/{USERNAME}"><image x="480" y="419" width="142" height="28" href="{views_badge}"/></a>')
     else:
         content.append(rect(480, 419, 142, 25, "#35251B", 5, TANGERINE))
-        content.append(text(491, 436, "KOMAREV / TRACKED", 9, TANGERINE, 400, "Fragment"))
+        content.append(text(491, 436, "VIEWS UNAVAILABLE", 9, TANGERINE, 400, "Fragment"))
     # Orbiting brand marks; all are vector paths held in icons.json.
     orbit = TOOL_BRANDS[:8]
     for i, (name, slug) in enumerate(orbit):
@@ -622,8 +717,6 @@ def render_header(data: dict, icons: dict, avatar: tuple[str, Image.Image],
         cursor_position = measured_width(roles[0], 19, 400, "Fragment")
         style.append(f'@media(prefers-reduced-motion:reduce){{.role-0{{opacity:1!important}}.role-mask-0{{width:1000px!important}}.typing-cursor{{animation:none}}.role-cursor-0{{transform:translateX({cursor_position:.2f}px)}}}}')
         content.append(f'<style>{"".join(style)}</style>')
-    if data["sample"]:
-        content.append(text(1065, 43, "SAMPLE DATA", 11, BUTTER, 400, "Fragment"))
     return card_shell(1280, 490, "".join(content))
 
 
@@ -750,7 +843,9 @@ def render_languages(data: dict, static: bool) -> str:
              text(28, 88, "Where the bytes go", 30, INK, 800)]
     languages = data["languages"][:5]
     if not languages:
-        languages = sample_data()["languages"][:5]
+        parts.append(text(315, 253, "No language data available", 15, MUTED, 500,
+                          attrs='text-anchor="middle"'))
+        return card_shell(630, 440, "".join(parts))
     cx, cy, outer, inner = 205, 253, 120, 73
     angle = -math.pi / 2
     total = sum(item["percent"] for item in languages) or 100
@@ -779,8 +874,6 @@ def render_languages(data: dict, static: bool) -> str:
         parts.append(text(582, y-4, f'{item["percent"]:.1f}%', 14, MUTED, 400, "Fragment", 'text-anchor="end"'))
     parts.append(text(205, 258, "LANG", 13, MUTED, 400, "Fragment", 'text-anchor="middle"'))
     parts.append(text(205, 280, "BYTES", 10, MUTED, 400, "Fragment", 'text-anchor="middle"'))
-    if data["sample"]:
-        parts.append(text(451, 409, "SAMPLE DATA", 10, BUTTER, 400, "Fragment"))
     return card_shell(630, 440, "".join(parts))
 
 
@@ -838,8 +931,6 @@ def render_streak(data: dict, static: bool) -> str:
             parts.append('<circle cx="841" cy="239" r="49" fill="none" stroke="#FFD45C" stroke-width="4" stroke-dasharray="210 100" transform="rotate(-90 841 239)" class="progress-ring"/>')
             if not static:
                 parts.append('<style>.progress-ring{animation:spin 16s linear infinite}</style>')
-    if data["sample"]:
-        parts.append(text(1040, 65, "SAMPLE DATA", 11, BUTTER, 400, "Fragment"))
     return card_shell(1280, 405, "".join(parts))
 
 
@@ -903,8 +994,6 @@ def render_tetris(data: dict, static: bool) -> str:
     if not static:
         parts.append('<style>.cell{transform-box:fill-box;transform-origin:center;opacity:.1;animation:drop 16s cubic-bezier(.18,.75,.35,1) var(--delay) infinite}.today-dot{animation:glow 1.4s ease-in-out infinite}@keyframes drop{0%{opacity:0;transform:translateY(-150px) scale(.5)}8%{opacity:1;transform:translateY(5px) scale(1.05)}10%,80%{opacity:1;transform:translateY(0) scale(1)}93%{opacity:0;transform:scale(1.6)}100%{opacity:0;transform:scale(.2)}}@media(prefers-reduced-motion:reduce){.cell{opacity:1!important;transform:none!important}}</style>')
         parts.append('<path d="M185 90H1064" stroke="#FFD45C" stroke-width="2" opacity=".8"/>')
-    if data["sample"]:
-        parts.append(text(1110, 268, "SAMPLE GRID", 10, BUTTER, 400, "Fragment"))
     return card_shell(1280, 310, "".join(parts))
 
 
@@ -941,8 +1030,6 @@ def render_activity(data: dict, static: bool) -> str:
     if not static:
         parts.append(f'<circle r="5" fill="{INK}" stroke="{TANGERINE}" stroke-width="3"><animateMotion dur="8s" repeatCount="indefinite" path="M{points[0][0]} {points[0][1]} ' + " ".join(f"L{x} {y}" for x, y, _ in points[1:]) + '"/></circle>')
         parts.append('<style>.activity-line{stroke-dasharray:2400;stroke-dashoffset:2400;animation:draw 3.5s ease-out forwards}@keyframes draw{to{stroke-dashoffset:0}}@media(prefers-reduced-motion:reduce){.activity-line{stroke-dashoffset:0!important}}</style>')
-    if data["sample"]:
-        parts.append(text(1070, 51, "SAMPLE DATA", 10, BUTTER, 400, "Fragment"))
     return card_shell(1280, 370, "".join(parts))
 
 
@@ -981,15 +1068,13 @@ def render_trophies(data: dict, static: bool) -> str:
         parts.append(text(x+53, 422, f"{min(100, int(value*100/max(goal, 1)))}% of {goal}", 9, MUTED, 400, "Fragment", 'text-anchor="middle"'))
         if not static:
             parts.append(f'<style>.trophy-move-{index}{{transform-origin:{x+53}px 229px;animation:bob {3+index*.17}s ease-in-out infinite}}</style>')
-    if data["sample"]:
-        parts.append(text(1095, 53, "SAMPLE DATA", 10, BUTTER, 400, "Fragment"))
     return card_shell(1280, 445, "".join(parts))
 
 
 
 
 
-def render_achievements(certifications: list[dict[str, str]], data: dict, static: bool) -> str:
+def render_achievements(certifications: list[dict[str, str]], static: bool) -> str:
     glyphs = [
         "M8 3v5m8-5v5M6 8h12v12H6Zm3 4h6m-6 3h6",
         "M12 3 4 7v10l8 4 8-4V7Zm-8 4 8 4 8-4M12 11v10",
@@ -1000,6 +1085,10 @@ def render_achievements(certifications: list[dict[str, str]], data: dict, static
     ]
     parts = [text(40, 54, "09  /  LICENSES & CERTIFICATIONS", 12, BLUSH, 400, "Fragment"),
              text(40, 94, "Proof of the work. Always learning.", 30, INK, 800)]
+    float_styles = [
+        "@keyframes certificate-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}",
+        "@media(prefers-reduced-motion:reduce){.achievement{animation:none!important}}",
+    ]
     for index, certificate in enumerate(certifications[:6]):
         col, row = index % 3, index // 3
         x, y = 74 + col * 395, 162 + row * 150
@@ -1009,7 +1098,7 @@ def render_achievements(certifications: list[dict[str, str]], data: dict, static
             f"{y + 3 + math.sin(math.radians(i*60-30))*48:.1f}" for i in range(6)
         )
         name = fit_text(certificate["name"], 238, 15, 700)
-        parts.append(f'<a href="{esc(LINKEDIN)}" target="_blank"><g class="achievement-{index}">')
+        parts.append(f'<a href="{esc(LINKEDIN_CERTIFICATIONS)}" target="_blank"><g class="achievement achievement-{index}">')
         parts.append(f'<title>{esc(certificate["name"])} — {esc(certificate["issuer"])}</title>')
         parts.append(f'<polygon points="{points}" fill="#1B1D20" stroke="{color}" stroke-width="2"/>')
         parts.append(f'<path d="{glyphs[index]}" transform="translate({x+43} {y-15}) scale(1.45)" fill="none" stroke="{color}" stroke-width="1.8" stroke-linejoin="round"/>')
@@ -1019,39 +1108,31 @@ def render_achievements(certifications: list[dict[str, str]], data: dict, static
         parts.append(text(x+163, y+54, "CERTIFIED", 9, BG, 700, "Fragment", 'text-anchor="middle"'))
         parts.append("</g></a>")
         if not static:
-            parts.append(f'<style>.achievement-{index}{{transform-origin:{x+60}px {y+3}px;animation:achievement-turn {6+index}s ease-in-out infinite}}</style>')
-            parts.append('<style>@keyframes achievement-turn{0%,100%{transform:rotateY(0)}50%{transform:rotateY(180deg)}}</style>')
+            float_styles.append(
+                f".achievement-{index}{{animation:certificate-float {4+index*.3}s "
+                f"ease-in-out {index*.18}s infinite}}"
+            )
+    if not static:
+        parts.append(f'<style>{"".join(float_styles)}</style>')
     parts.append(text(1095, 54, "LINKEDIN", 10, BLUSH, 400, "Fragment"))
     return card_shell(1280, 420, "".join(parts))
 
 
-def render_competitive(data: dict, icons: dict, static: bool) -> str:
-    platforms = [
-        ("LeetCode", "leetcode", TANGERINE, "Practice algorithms"),
-        ("CodeChef", "codechef", BLUSH, "Grow problem-solving"),
-        ("GeeksforGeeks", "geeksforgeeks", SAGE, "Learn by doing"),
-        ("HackerRank", "hackerrank", BUTTER, "Build coding fluency"),
+def render_competitive_platform(name: str, slug: str, color: str,
+                                stats: dict, icons: dict, static: bool) -> str:
+    parts = [
+        rect(8, 8, 276, 185, color, 16),
+        icon(slug, 226, 20, 42, icons, BG, .15),
+        text(24, 49, name, 23, BG, 800),
+        text(24, 75, f"@{stats['handle']}", 12, BG, 500, "Fragment"),
+        text(24, 112, "PUBLIC PROFILE", 10, BG, 400, "Fragment"),
+        text(24, 143, fit_text(stats["primary"], 244, 18, 700), 18, BG, 700),
+        text(24, 168, fit_text(stats["secondary"], 244, 11), 11, BG, 500),
     ]
-    parts = [text(38, 52, "10  /  COMPETITIVE PROGRAMMING", 12, TANGERINE, 400, "Fragment"),
-             text(38, 91, "The reps add up.", 30, INK, 800)]
-    for index, (name, slug, color, caption) in enumerate(platforms):
-        x = 38 + index * 308
-        parts.append(f'<g class="platform-{index}">')
-        parts.append(f'<defs><clipPath id="platformClip-{index}">{rect(x, 123, 292, 201, "#FFF", 16)}</clipPath></defs>')
-        parts.append(rect(x, 123, 292, 201, color, 16))
-        parts.append(icon(slug, x+220, 133, 86, icons, BG, .13))
-        parts.append(text(x+19, 169, name, 23, BG, 800))
-        parts.append(text(x+19, 198, caption, 12, BG, 500))
-        parts.append(text(x+19, 243, "SAMPLE", 10, BG, 400, "Fragment"))
-        parts.append(text(x+19, 277, ["240 solved", "3-star coder", "180 solved", "5-star hacker"][index], 18, BG, 700))
-        parts.append(rect(x+19, 296, 251, 6, "#000", 3, attrs='opacity=".18"'))
-        parts.append(rect(x+19, 296, 251*[.48,.65,.38,.72][index], 6, BG, 3))
-        if not static:
-            parts.append(f'<style>.platform-{index}{{animation:bob {4+index*.3}s ease-in-out infinite}}</style>')
-            parts.append(f'<g clip-path="url(#platformClip-{index})" transform="skewX(-18)"><rect x="{x-80}" y="123" width="48" height="201" fill="#FFF" opacity=".19"><animateTransform attributeName="transform" type="translate" values="0 0;420 0" dur="4s" repeatCount="indefinite"/></rect></g>')
-        parts.append("</g>")
-    parts.append(text(1065, 353, "Illustrative counts / replace with your account stats", 11, MUTED, 400, "Fragment", 'text-anchor="end"'))
-    return card_shell(1280, 390, "".join(parts))
+    if not static:
+        parts.append('<style>.profile-card{animation:bob 4.5s ease-in-out infinite}</style>')
+        parts = [f'<g class="profile-card">{"".join(parts)}</g>']
+    return card_shell(292, 201, "".join(parts))
 
 
 def project_data(data: dict) -> list[dict]:
@@ -1122,7 +1203,7 @@ def render_link_button(label: str, slug: str, url: str, index: int,
     parts.append(rect(8, 8, 204, 76, "#17191D", 14, BORDER))
     parts.append(icon(slug, 24, 29, 34, icons, COLORS[index % 4]))
     parts.append(text(70, 53, label, 14, INK, 700))
-    link_note = "ADD ADDRESS" if not url else ("PROFILE" if label in ("GitHub", "LinkedIn") else "PLATFORM HOME")
+    link_note = "ADD ADDRESS" if not url else ("EMAIL" if label == "Email" else "PROFILE")
     parts.append(text(70, 68, link_note, 8, MUTED, 400, "Fragment"))
     parts.append(f'<path d="M22 72H198" stroke="{COLORS[index%4]}" stroke-width="2" class="underline"/>')
     if not static:
@@ -1134,7 +1215,7 @@ def render_link_button(label: str, slug: str, url: str, index: int,
 def render_footer(static: bool) -> str:
     parts = [text(42, 52, "12  /  THANK YOU FOR STOPPING BY", 12, TANGERINE, 400, "Fragment"),
              text(42, 93, "Thanks for stopping by - let's build something that scales.", 23, MUTED, 400, "Fragment", 'class="footer-type"'),
-             text(930, 124, "Missing platform URLs open homepages; email is inactive.", 9, MUTED, 400, "Fragment")]
+             text(930, 124, "Stats refresh on schedule; platform links open profiles.", 9, MUTED, 400, "Fragment")]
     if not static:
         parts[1] = text(42, 93, "Thanks for stopping by - let's build something that scales.", 23, MUTED, 400, "Fragment", 'clip-path="url(#footerReveal)"')
         parts.append('<defs><clipPath id="footerReveal"><rect class="footer-reveal" x="38" y="58" width="0" height="48"><animate attributeName="width" from="0" to="990" dur="4s" begin=".5s" fill="freeze"/></rect></clipPath></defs>')
@@ -1193,6 +1274,7 @@ def main() -> None:
     CARDS.mkdir(parents=True, exist_ok=True)
     icons = load_icons()
     data = load_profile_data()
+    data["competitive"] = load_competitive_stats()
     avatar_uri, avatar_image = get_avatar(data)
     font_sources = {}
     for key, url in FONT_URLS.items():
@@ -1211,9 +1293,21 @@ def main() -> None:
         ("06-contribution-tetris.svg", 1280, 310, render_tetris(data, STATIC)),
         ("07-activity.svg", 1280, 370, render_activity(data, STATIC)),
         ("08-trophies.svg", 1280, 445, render_trophies(data, STATIC)),
-        ("09-achievements.svg", 1280, 420, render_achievements(CERTIFICATIONS, data, STATIC)),
-        ("10-competitive-programming.svg", 1280, 390, render_competitive(data, icons, STATIC)),
+        ("09-achievements.svg", 1280, 420, render_achievements(CERTIFICATIONS, STATIC)),
     ]
+    competitive_platforms = [
+        ("LeetCode", "leetcode", TANGERINE),
+        ("CodeChef", "codechef", BLUSH),
+        ("GeeksforGeeks", "geeksforgeeks", SAGE),
+        ("HackerRank", "hackerrank", BUTTER),
+    ]
+    for name, slug, color in competitive_platforms:
+        cards.append((
+            f"10-competitive-{slug}.svg", 292, 201,
+            render_competitive_platform(
+                name, slug, color, data["competitive"]["platforms"][name], icons, STATIC
+            ),
+        ))
     for index, project in enumerate(project_data(data), start=1):
         cards.append((f"11-project-{index}.svg", 630, 168,
                       render_project_card(project, index-1, icons)))
@@ -1236,6 +1330,9 @@ def main() -> None:
     obsolete_projects = CARDS / "11-projects.svg"
     if obsolete_projects.exists():
         obsolete_projects.unlink()
+    obsolete_competitive_card = CARDS / "10-competitive-programming.svg"
+    if obsolete_competitive_card.exists():
+        obsolete_competitive_card.unlink()
     for filename, width, height, svg in cards:
         path = CARDS / filename
         svg = build_font_faces(svg, font_sources)
